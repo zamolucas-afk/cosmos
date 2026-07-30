@@ -19,6 +19,7 @@ export function useRecorder() {
   const startTimeRef = useRef<number>(0)
   const transcriptRef = useRef<string>('')
   const stateRef = useRef<RecorderState>('idle')
+  const restartingRef = useRef(false)
 
   const getSpeechRecognition = () => {
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
@@ -45,6 +46,29 @@ export function useRecorder() {
     recognition.interimResults = true
     recognition.lang = 'en-ZA'
 
+    // Restart recognition after it ends, with a short delay so the browser's
+    // engine fully releases before we grab it again — starting immediately
+    // after stop/end intermittently throws InvalidStateError on Android and
+    // silently kills transcription for the rest of the recording.
+    const restartRecognition = () => {
+      if (restartingRef.current) return
+      restartingRef.current = true
+      setTimeout(() => {
+        restartingRef.current = false
+        if (stateRef.current !== 'recording') return
+        try {
+          recognition.start()
+        } catch {
+          // Already running or engine still tearing down — try once more shortly.
+          setTimeout(() => {
+            if (stateRef.current === 'recording') {
+              try { recognition.start() } catch { /* give up until next onend/onerror */ }
+            }
+          }, 300)
+        }
+      }, 250)
+    }
+
     let finalText = ''
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     recognition.onresult = (e: any) => {
@@ -63,12 +87,9 @@ export function useRecorder() {
     recognition.onerror = (e: any) => {
       console.warn('[useRecorder] recognition error:', e.error)
       if (e.error === 'network' || e.error === 'aborted') {
+        // stop() triggers the native onend handler, which owns restarting —
+        // avoid also restarting here or the two calls race and one throws.
         try { recognition.stop() } catch { /* already stopped */ }
-        setTimeout(() => {
-          if (stateRef.current === 'recording') {
-            try { recognition.start() } catch { /* ignore if destroyed */ }
-          }
-        }, 300)
         return
       }
       if (e.error === 'not-allowed') {
@@ -83,9 +104,7 @@ export function useRecorder() {
     }
 
     recognition.onend = () => {
-      if (stateRef.current === 'recording') {
-        try { recognition.start() } catch { /* ignore */ }
-      }
+      if (stateRef.current === 'recording') restartRecognition()
     }
 
     recognitionRef.current = recognition
@@ -138,6 +157,7 @@ export function useRecorder() {
     audioCtxRef.current?.close()
     setAnalyser(null)
     stateRef.current = 'thinking'
+    restartingRef.current = false
     setState('thinking')
 
     return { transcript: finalTranscript, duration: finalDuration }
