@@ -51,15 +51,15 @@
                       "title":  "Add digest opt-in and generation tests",
                       "description":  "Add or extend tests for the weekly digest opt-in toggle and generation. Acceptance: tests cover enabled, disabled and missing-secret paths; suite green.",
                       "agent":  "Phantom",
-                      "status":  "backlog",
+                      "status":  "review",
                       "priority":  "medium",
                       "created":  "2026-12-09",
                       "updated":  "2026-12-09",
-                      "start":  "",
+                      "start":  "2026-12-09",
                       "due":  "",
-                      "completed":  "",
+                      "completed":  "2026-12-09",
                       "blockedBy":  "",
-                      "notes":  "Route: Phantom - regression coverage for a shipped feature."
+                      "notes":  "Route: Phantom - added toggleDigest enable/disable/unauthenticated/missing-user cases plus generateWeeklyDigest parsing, prompt normalization, fallback and model assertions; 93 tests pass."
                   },
                   {
                       "id":  "t2026120905",
