@@ -227,12 +227,18 @@ export function useRecorder() {
         return
       }
 
-      if (e.error === 'not-allowed') {
-        setError('Microphone permission denied. Please allow microphone access in your browser settings.')
-        return
-      }
-      if (e.error === 'audio-capture') {
-        setError('No microphone was found. Check that your device has a working microphone.')
+      if (e.error === 'not-allowed' || e.error === 'audio-capture') {
+        // If speech has already been captured, the note is usable. A late
+        // microphone error is teardown noise and must not raise the banner.
+        if (transcriptRef.current.trim()) {
+          console.warn('[useRecorder] ignoring microphone error after speech was captured:', e.error)
+          return
+        }
+        setError(
+          e.error === 'not-allowed'
+            ? 'Microphone permission denied. Please allow microphone access in your browser settings.'
+            : 'No microphone was found. Check that your device has a working microphone.'
+        )
         return
       }
       if (e.error === 'service-not-allowed' || e.error === 'service-not-available') {

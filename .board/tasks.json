@@ -150,6 +150,21 @@
                       "completed":  "2026-12-09",
                       "blockedBy":  "",
                       "notes":  "Prompt regression test added to claude.test.ts."
+                  },
+                  {
+                      "id":  "t2026120911",
+                      "title":  "Resolve the microphone permission pop-up before release",
+                      "description":  "The mic permission banner still appeared during a successful test note. Suppress not-allowed and audio-capture errors once speech has been captured, and verify on a phone that the banner no longer appears at start, mid-recording or stop. Acceptance: a full note records and saves with no permission banner; the suite stays green.",
+                      "agent":  "Forge",
+                      "status":  "review",
+                      "priority":  "high",
+                      "created":  "2026-12-09",
+                      "updated":  "2026-12-09",
+                      "start":  "2026-12-09",
+                      "due":  "",
+                      "completed":  "2026-12-09",
+                      "blockedBy":  "",
+                      "notes":  "Transcript guard added; tsc, lint, 94 tests and build pass. Needs on-device verification on the latest preview before release."
                   }
               ],
     "name":  "cosmos",
