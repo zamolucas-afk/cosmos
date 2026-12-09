@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 
 export type RecorderState = 'idle' | 'recording' | 'thinking'
 
@@ -16,7 +16,8 @@ type SpeechRecognitionLike = {
   continuous: boolean
   interimResults: boolean
   lang: string
-  start: () => void
+  audioTrack?: MediaStreamTrack | null
+  start: (audioTrack?: MediaStreamTrack) => void
   stop: () => void
   onresult: ((event: SpeechResultEvent) => void) | null
   onerror: ((event: SpeechErrorEvent) => void) | null
@@ -30,6 +31,18 @@ type SpeechRecognitionWindow = Window & {
   webkitSpeechRecognition?: SpeechRecognitionConstructor
 }
 
+// Boost a quiet phone mic before it reaches the recogniser. The compressor
+// catches peaks so the extra gain does not clip loud speech.
+const MIC_GAIN = 1.8
+const MIC_CONSTRAINTS: MediaStreamConstraints = {
+  audio: {
+    autoGainControl: true,
+    noiseSuppression: true,
+    echoCancellation: true,
+    channelCount: 1,
+  },
+}
+
 export function useRecorder() {
   const [state, setState] = useState<RecorderState>('idle')
   const [transcript, setTranscript] = useState('')
@@ -38,13 +51,33 @@ export function useRecorder() {
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null)
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
+  // Stream used only for the waveform when the recogniser cannot take a track.
   const streamRef = useRef<MediaStream | null>(null)
   const audioCtxRef = useRef<AudioContext | null>(null)
+  const processedStreamRef = useRef<MediaStream | null>(null)
+  const processedTrackRef = useRef<MediaStreamTrack | null>(null)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const startTimeRef = useRef<number>(0)
   const transcriptRef = useRef<string>('')
   const stateRef = useRef<RecorderState>('idle')
   const restartingRef = useRef(false)
+  const stoppingRef = useRef(false)
+
+  const cleanupAudio = useCallback(() => {
+    processedTrackRef.current?.stop()
+    processedTrackRef.current = null
+    processedStreamRef.current?.getTracks().forEach((track) => track.stop())
+    processedStreamRef.current = null
+    streamRef.current?.getTracks().forEach((track) => track.stop())
+    streamRef.current = null
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => {})
+      audioCtxRef.current = null
+    }
+    setAnalyser(null)
+  }, [])
+
+  useEffect(() => cleanupAudio, [cleanupAudio])
 
   const getSpeechRecognition = () => {
     const w = window as SpeechRecognitionWindow
@@ -52,11 +85,54 @@ export function useRecorder() {
     return SR ? new SR() : null
   }
 
+  /**
+   * Build a boosted mono track and hand it to SpeechRecognition. This is the
+   * only way to change the level the recogniser hears: plain start() opens its
+   * own microphone and ignores Web Audio processing.
+   */
+  const setupProcessedTrack = useCallback(async (): Promise<MediaStreamTrack | null> => {
+    if (!navigator.mediaDevices?.getUserMedia) return null
+
+    const stream = await navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS)
+    processedStreamRef.current = stream
+
+    const ctx = new AudioContext()
+    audioCtxRef.current = ctx
+    if (ctx.state === 'suspended') await ctx.resume()
+
+    const source = ctx.createMediaStreamSource(stream)
+    const gain = ctx.createGain()
+    gain.gain.value = MIC_GAIN
+
+    const compressor = ctx.createDynamicsCompressor()
+    compressor.threshold.value = -24
+    compressor.knee.value = 30
+    compressor.ratio.value = 4
+    compressor.attack.value = 0.003
+    compressor.release.value = 0.25
+
+    const destination = ctx.createMediaStreamDestination()
+    source.connect(gain)
+    gain.connect(compressor)
+    compressor.connect(destination)
+
+    const analyserNode = ctx.createAnalyser()
+    analyserNode.fftSize = 256
+    gain.connect(analyserNode)
+    setAnalyser(analyserNode)
+
+    const track = destination.stream.getAudioTracks()[0] ?? null
+    processedTrackRef.current = track
+    return track
+  }, [])
+
   const start = useCallback(async () => {
     setError(null)
     setTranscript('')
     transcriptRef.current = ''
     setDuration(0)
+    stoppingRef.current = false
+    cleanupAudio()
 
     const recognition = getSpeechRecognition()
     if (!recognition) {
@@ -66,32 +142,43 @@ export function useRecorder() {
 
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
 
-    // Set up speech recognition FIRST — on Android, getUserMedia can grab
-    // exclusive mic access and block SpeechRecognition from getting audio
     recognition.continuous = !isMobile
     recognition.interimResults = true
     recognition.lang = 'en-ZA'
 
+    const startRecognition = async () => {
+      const track = processedTrackRef.current
+      if (track && track.readyState === 'live') {
+        try {
+          recognition.start(track)
+          return
+        } catch (err) {
+          console.warn('[useRecorder] start(track) rejected, falling back:', err)
+          cleanupAudio()
+          await new Promise((resolve) => setTimeout(resolve, 250))
+        }
+      }
+      recognition.start()
+    }
+
     // Restart recognition after it ends, with a short delay so the browser's
-    // engine fully releases before we grab it again — starting immediately
-    // after stop/end intermittently throws InvalidStateError on Android and
-    // silently kills transcription for the rest of the recording.
+    // engine fully releases before we grab it again. The processed track is
+    // reused here, otherwise a long note would silently revert to the quiet
+    // default microphone after the first restart.
     const restartRecognition = () => {
       if (restartingRef.current) return
       restartingRef.current = true
       setTimeout(() => {
         restartingRef.current = false
         if (stateRef.current !== 'recording') return
-        try {
-          recognition.start()
-        } catch {
-          // Already running or engine still tearing down — try once more shortly.
+        void startRecognition().catch(() => {
+          // Already running or engine still tearing down - try once more shortly.
           setTimeout(() => {
             if (stateRef.current === 'recording') {
               try { recognition.start() } catch { /* give up until next onend/onerror */ }
             }
           }, 300)
-        }
+        })
       }, 250)
     }
 
@@ -110,17 +197,51 @@ export function useRecorder() {
 
     recognition.onerror = (e: SpeechErrorEvent) => {
       console.warn('[useRecorder] recognition error:', e.error)
+
+      // The user stopped the note. Closing the processed track can make the
+      // recogniser emit a final not-allowed or audio-capture while it tears
+      // down; that is not a permission failure and must not raise the UI error.
+      if (stoppingRef.current) return
+
       if (e.error === 'network' || e.error === 'aborted') {
-        // stop() triggers the native onend handler, which owns restarting —
+        // stop() triggers the native onend handler, which owns restarting -
         // avoid also restarting here or the two calls race and one throws.
         try { recognition.stop() } catch { /* already stopped */ }
         return
       }
-      if (e.error === 'not-allowed') {
-        setError('Microphone permission denied. Please allow microphone access in your browser settings.')
+
+      // Some Android Chrome builds accept start(track), then reject the track
+      // a few seconds later with not-allowed, audio-capture or
+      // service-not-allowed. That is a track problem, not a user permission
+      // problem, so drop the boosted track and retry with the default mic.
+      const trackRejected =
+        e.error === 'not-allowed' ||
+        e.error === 'audio-capture' ||
+        e.error === 'service-not-allowed' ||
+        e.error === 'service-not-available'
+      if (trackRejected && processedTrackRef.current) {
+        console.warn('[useRecorder] processed track rejected, retrying with the default mic')
+        try { recognition.stop() } catch { /* already stopped */ }
+        cleanupAudio()
+        restartRecognition()
         return
       }
-      if (e.error === 'service-not-available') {
+
+      if (e.error === 'not-allowed' || e.error === 'audio-capture') {
+        // If speech has already been captured, the note is usable. A late
+        // microphone error is teardown noise and must not raise the banner.
+        if (transcriptRef.current.trim()) {
+          console.warn('[useRecorder] ignoring microphone error after speech was captured:', e.error)
+          return
+        }
+        setError(
+          e.error === 'not-allowed'
+            ? 'Microphone permission denied. Please allow microphone access in your browser settings.'
+            : 'No microphone was found. Check that your device has a working microphone.'
+        )
+        return
+      }
+      if (e.error === 'service-not-allowed' || e.error === 'service-not-available') {
         setError('Speech recognition service unavailable. Check your internet connection.')
         return
       }
@@ -132,10 +253,24 @@ export function useRecorder() {
     }
 
     recognitionRef.current = recognition
+
+    // Chromium and Edge accept a MediaStreamTrack in start(). On those browsers
+    // we request the mic ourselves, boost it, and pass the processed track in.
+    // Safari and Firefox ignore the property, so they keep the default mic.
+    if ('audioTrack' in recognition) {
+      try {
+        await setupProcessedTrack()
+      } catch (err) {
+        console.warn('[useRecorder] processed audio unavailable, using the default mic:', err)
+        cleanupAudio()
+      }
+    }
+
     try {
-      recognition.start()
+      await startRecognition()
     } catch (e) {
       console.error('[useRecorder] recognition.start() failed:', e)
+      cleanupAudio()
       setError('Could not start speech recognition. Try reloading the page.')
       return
     }
@@ -144,22 +279,22 @@ export function useRecorder() {
     stateRef.current = 'recording'
     setState('recording')
 
-    // Set up audio analyser for waveform visualization
-    // On mobile: skip getUserMedia to avoid mic conflict with SpeechRecognition
-    // SpeechRecognition manages its own mic access on Android
-    if (!isMobile) {
+    // Without a processed track, fall back to a separate stream for the
+    // waveform. Skip it on mobile: getUserMedia can grab exclusive mic access
+    // and silence a recogniser that opened its own microphone.
+    if (!processedTrackRef.current && !isMobile) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
         streamRef.current = stream
-        const audioCtx = new AudioContext()
-        audioCtxRef.current = audioCtx
-        const source = audioCtx.createMediaStreamSource(stream)
-        const analyserNode = audioCtx.createAnalyser()
+        const ctx = new AudioContext()
+        audioCtxRef.current = ctx
+        const source = ctx.createMediaStreamSource(stream)
+        const analyserNode = ctx.createAnalyser()
         analyserNode.fftSize = 256
         source.connect(analyserNode)
         setAnalyser(analyserNode)
       } catch {
-        // Waveform is non-essential — continue without it
+        // Waveform is non-essential - continue without it
         console.warn('[useRecorder] AudioContext setup failed, continuing without waveform')
       }
     }
@@ -167,7 +302,7 @@ export function useRecorder() {
     intervalRef.current = setInterval(() => {
       setDuration(Math.floor((Date.now() - startTimeRef.current) / 1000))
     }, 1000)
-  }, [])
+  }, [cleanupAudio, setupProcessedTrack])
 
   const stop = useCallback((): { transcript: string; duration: number } => {
     if (intervalRef.current) clearInterval(intervalRef.current)
@@ -176,26 +311,28 @@ export function useRecorder() {
     const finalTranscript = transcriptRef.current
     const finalDuration = Math.floor((Date.now() - startTimeRef.current) / 1000)
 
-    recognitionRef.current?.stop()
-    streamRef.current?.getTracks().forEach(t => t.stop())
-    audioCtxRef.current?.close()
-    setAnalyser(null)
+    // Mark thinking before stop() so onend does not restart recognition.
     stateRef.current = 'thinking'
+    stoppingRef.current = true
     restartingRef.current = false
+    recognitionRef.current?.stop()
+    cleanupAudio()
     setState('thinking')
 
     return { transcript: finalTranscript, duration: finalDuration }
-  }, [])
+  }, [cleanupAudio])
 
   const reset = useCallback(() => {
+    if (intervalRef.current) clearInterval(intervalRef.current)
+    cleanupAudio()
+    stoppingRef.current = false
     stateRef.current = 'idle'
     setState('idle')
     setTranscript('')
     transcriptRef.current = ''
     setDuration(0)
     setError(null)
-    setAnalyser(null)
-  }, [])
+  }, [cleanupAudio])
 
   return { state, transcript, duration, error, analyser, start, stop, reset }
 }
