@@ -120,6 +120,36 @@
                       "completed":  "2026-12-09",
                       "blockedBy":  "",
                       "notes":  "Lint is clean with the Next 16 flat config; suite is 82 tests across 12 files; PWA icons and offline fallback are in public/."
+                  },
+                  {
+                      "id":  "t2026120909",
+                      "title":  "Boost microphone input for speech recognition",
+                      "description":  "Request the mic with autoGainControl, noiseSuppression and echoCancellation, boost it through a GainNode and DynamicsCompressor, and pass the processed track to SpeechRecognition.start(track) where supported. Keep the plain start() fallback for Safari and Firefox. Acceptance: phone testing shows easier recognition at normal speaking volume; long notes keep the boosted track across restarts.",
+                      "agent":  "Forge",
+                      "status":  "review",
+                      "priority":  "high",
+                      "created":  "2026-12-09",
+                      "updated":  "2026-12-09",
+                      "start":  "2026-12-09",
+                      "due":  "",
+                      "completed":  "2026-12-09",
+                      "blockedBy":  "",
+                      "notes":  "Uses start(track) on Chromium and Edge, falls back to the default mic elsewhere; needs on-device verification."
+                  },
+                  {
+                      "id":  "t2026120910",
+                      "title":  "Improve polish fidelity and summary voice",
+                      "description":  "Update the polish system prompt to preserve unclear words instead of dropping them and to write the summary in second person. Acceptance: the prompt regression test passes; new notes keep ambiguous words and use second-person summaries.",
+                      "agent":  "Forge",
+                      "status":  "review",
+                      "priority":  "medium",
+                      "created":  "2026-12-09",
+                      "updated":  "2026-12-09",
+                      "start":  "2026-12-09",
+                      "due":  "",
+                      "completed":  "2026-12-09",
+                      "blockedBy":  "",
+                      "notes":  "Prompt regression test added to claude.test.ts."
                   }
               ],
     "name":  "cosmos",
