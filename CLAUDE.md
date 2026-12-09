@@ -346,6 +346,14 @@ All 25 tasks implemented, 25 tests passing, production build verified.
 
 15. **Privacy Policy & Terms of Use** — `src/app/privacy/page.tsx` and `src/app/terms/page.tsx`: Full legal pages covering POPIA compliance, AI disclaimer, no audio storage, PayFast billing, data rights. Linked from Settings → About.
 
+### Bug Fixes (2026-03-22 QA Session)
+
+16. **Android Chrome mic conflict — no transcription** — `src/hooks/useRecorder.ts`: On Android Chrome, `getUserMedia()` grabs exclusive mic access, blocking `SpeechRecognition` from receiving audio. Waveform bars would animate but no text appeared. Fix: start `SpeechRecognition` FIRST (it manages its own mic), then set up `AudioContext` for waveform. On mobile, skip `getUserMedia` entirely to avoid the conflict. Waveform visualization is desktop-only; transcription works on both.
+
+17. **Note detail page crash on Neon cold start** — `src/app/notes/[id]/page.tsx`: DB query to fetch note had no retry. Fix: wrapped with `withRetry()`.
+
+18. **`actionItems` rendering crash: "Objects are not valid as React child"** — `src/components/InsightsView.tsx`: Claude returns `actionItems` as `[{text: "...", assignee: "..."}]` objects. The component now normalizes both `actionItems` and `keyDecisions` — extracts `.text` from objects, passes through strings.
+
 ### V2 — Upgrade ✅
 
 **Vision**: Transform Cosmos from a voice recorder into an intelligent personal knowledge base. *"Summary takes notes. Cosmos thinks for you."*
@@ -401,3 +409,22 @@ All 25 tasks implemented, 25 tests passing, production build verified.
 - **V1 Spec:** `c:/dev/my-legacy-memories/docs/superpowers/specs/2026-03-17-cosmos-ai-note-taker-design.md`
 - **V1 Plan:** `c:/dev/my-legacy-memories/docs/superpowers/plans/2026-03-17-cosmos-ai-note-taker.md`
 - **V2 Spec:** `docs/superpowers/specs/2026-03-17-cosmos-v2-upgrade-design.md`
+
+## Task board rules
+
+This project tracks work in `.board/tasks.json`. Master Chief and every agent must follow these rules:
+
+1. Before starting work, find or create the task in `.board/tasks.json` and set `"status": "in-progress"`, `"start"` (if empty) and `"updated"` to today (YYYY-MM-DD).
+2. Every task has exactly one `agent`: Forge, Sentinel, Phantom, Ledger, Prism, Oracle, Aegis, Recruiter, Hermes or Unassigned.
+3. Allowed status values: backlog, planned, in-progress, review, done.
+4. When finished, set the status to `review` (or `done` after Phantom QA), set `"completed"` and `"updated"`, and append a one-line `"notes"` entry.
+5. If blocked, fill `"blockedBy"` with the reason and keep the status unchanged.
+6. Never delete tasks. Never edit tasks unrelated to the current request.
+7. Keep IDs stable. New IDs use the form `t` + a short timestamp.
+
+Task schema:
+```json
+{ "id": "t1", "title": "", "description": "", "agent": "Forge", "status": "backlog",
+  "priority": "high|medium|low", "created": "", "updated": "", "start": "", "due": "",
+  "completed": "", "blockedBy": "", "notes": "" }
+```
