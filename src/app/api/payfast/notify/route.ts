@@ -2,12 +2,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db, poolDb } from '@/lib/db'
 import { users, subscriptions, payments } from '@/lib/db/schema'
 import { eq, and } from 'drizzle-orm'
-import { verifyItnSignature } from '@/lib/payfast'
+import { verifyItnSignature, verifyItnPostback } from '@/lib/payfast'
 
 const PAYFAST_IPS = [
   '41.74.179.194', '41.74.179.195', '41.74.179.196',
-  '196.33.227.224', '196.33.227.225',  // sandbox IPs
-  '::1', '127.0.0.1',  // allow localhost in dev
+  '196.33.227.224', '196.33.227.225', // sandbox IPs
 ]
 
 export async function POST(request: NextRequest) {
@@ -35,6 +34,11 @@ export async function POST(request: NextRequest) {
   // Verify amount
   if (parseFloat(params.amount) !== 149.00) {
     return new NextResponse('Amount mismatch', { status: 400 })
+  }
+
+  // Confirm with PayFast that this ITN is genuine (server-side postback).
+  if (!(await verifyItnPostback(body))) {
+    return new NextResponse('Invalid ITN', { status: 400 })
   }
 
   const status = params.payment_status

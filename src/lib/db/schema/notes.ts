@@ -1,4 +1,5 @@
 import { pgTable, uuid, text, integer, timestamp, index, boolean, jsonb } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
 import { users } from './users'
 
 export const notes = pgTable('notes', {
@@ -21,7 +22,30 @@ export const notes = pgTable('notes', {
 }, (table) => ({
   userIdCreatedAtIdx: index('notes_user_id_created_at_idx').on(table.userId, table.createdAt),
   tagsIdx:            index('notes_tags_idx').using('gin', table.tags),
+  // Expression index used by the Ask full-text search. Already present in Neon;
+  // declared here so the schema stays the source of truth.
+  ftsIdx:             index('notes_fts_idx').using(
+    'gin',
+    sql`to_tsvector('english', coalesce(${table.title}, '') || ' ' || coalesce(${table.polishedTranscript}, ''))`,
+  ),
 }))
 
 export type Note = typeof notes.$inferSelect
 export type NewNote = typeof notes.$inferInsert
+
+/** The lean shape the home feed renders, without the full transcripts. */
+export type NoteFeedItem = Pick<
+  Note,
+  | 'id'
+  | 'title'
+  | 'emoji'
+  | 'summary'
+  | 'duration'
+  | 'tags'
+  | 'isFavorite'
+  | 'viewed'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'actionItems'
+  | 'keyDecisions'
+> & { excerpt?: string | null }

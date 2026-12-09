@@ -38,49 +38,49 @@ const note = {
 
 describe('NoteCard', () => {
   it('renders the note title', () => {
-    render(<NoteCard note={note as any} />)
+    render(<NoteCard note={note} />)
     expect(screen.getByText('My Voice Note')).toBeInTheDocument()
   })
 
   it('renders the duration formatted', () => {
-    render(<NoteCard note={note as any} />)
+    render(<NoteCard note={note} />)
     expect(screen.getByText(/1:02/)).toBeInTheDocument()
   })
 
   it('truncates long transcripts', () => {
-    render(<NoteCard note={note as any} />)
+    render(<NoteCard note={note} />)
     const text = screen.getByTestId('note-excerpt').textContent
     expect(text!.length).toBeLessThanOrEqual(123)
   })
 
   it('renders the emoji', () => {
-    render(<NoteCard note={note as any} />)
+    render(<NoteCard note={note} />)
     expect(screen.getByText('🎙️')).toBeInTheDocument()
   })
 
   it('renders tags as pills', () => {
-    render(<NoteCard note={note as any} />)
+    render(<NoteCard note={note} />)
     expect(screen.getByText('work')).toBeInTheDocument()
     expect(screen.getByText('ideas')).toBeInTheDocument()
   })
 
   it('shows unread dot when viewed is false', () => {
-    render(<NoteCard note={note as any} />)
+    render(<NoteCard note={note} />)
     expect(screen.getByLabelText('Unread')).toBeInTheDocument()
   })
 
   it('does not show unread dot when viewed is true', () => {
-    render(<NoteCard note={{ ...note, viewed: true } as any} />)
+    render(<NoteCard note={{ ...note, viewed: true }} />)
     expect(screen.queryByLabelText('Unread')).not.toBeInTheDocument()
   })
 
   it('shows favorite star when isFavorite is true', () => {
-    render(<NoteCard note={{ ...note, isFavorite: true } as any} />)
+    render(<NoteCard note={{ ...note, isFavorite: true }} />)
     expect(screen.getByLabelText('Favorited')).toBeInTheDocument()
   })
 
   it('renders the three-dot menu button', () => {
-    render(<NoteCard note={note as any} />)
+    render(<NoteCard note={note} />)
     expect(screen.getByLabelText('Note options')).toBeInTheDocument()
   })
 })

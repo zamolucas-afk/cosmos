@@ -9,5 +9,9 @@ export function proxy(...args: Parameters<typeof auth>) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.png$).*)'],
+  // Exclude static and PWA assets so unauthenticated requests to the manifest,
+  // service worker, and icons are not redirected to the login page.
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|manifest.json|sw.js|offline.html|icons/|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|txt|xml|webmanifest|html)$).*)',
+  ],
 }

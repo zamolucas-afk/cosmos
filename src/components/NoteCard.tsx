@@ -9,12 +9,12 @@ import { toggleFavorite, deleteNote } from '@/lib/actions/notes'
 import { shareNote } from '@/lib/share'
 import NoteMenu from '@/components/NoteMenu'
 import TagPill from '@/components/TagPill'
-import type { Note } from '@/lib/db/schema'
+import type { NoteFeedItem } from '@/lib/db/schema'
 
-export default function NoteCard({ note }: { note: Note }) {
+export default function NoteCard({ note }: { note: NoteFeedItem }) {
   const router = useRouter()
-  // Prefer summary over raw transcript for a cleaner excerpt
-  const source = note.summary || note.polishedTranscript
+  // The server sends a small excerpt (summary, or the first 160 transcript chars).
+  const source = note.excerpt ?? note.summary ?? ''
   const excerpt = source.length > 120 ? source.slice(0, 120) + '…' : source
 
   const createdAt = new Date(note.createdAt)
@@ -99,7 +99,7 @@ export default function NoteCard({ note }: { note: Note }) {
             data-testid="note-excerpt"
             className="text-text-secondary text-sm mt-1.5 leading-relaxed line-clamp-2"
           >
-            {excerpt}
+            {excerpt || 'No preview available.'}
           </p>
 
           {/* Tags */}

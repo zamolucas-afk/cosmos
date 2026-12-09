@@ -35,15 +35,49 @@ export function verifyItnSignature(
   return expected === signature
 }
 
-export function buildApiHeaders(endpoint: string): Record<string, string> {
-  const timestamp = Math.floor(Date.now() / 1000).toString()
+function encodeApiValue(value: string): string {
+  return encodeURIComponent(value).replace(/%20/g, '+')
+}
+
+export function buildApiHeaders(): Record<string, string> {
+  const merchantId = process.env.PAYFAST_MERCHANT_ID!
+  const passphrase = process.env.PAYFAST_PASSPHRASE!
   const version = 'v1'
-  const sig = generateSignature({ endpoint, timestamp, version }, process.env.PAYFAST_PASSPHRASE!)
+  // Recompute per request, and use this exact timestamp in the signature.
+  const timestamp = new Date().toISOString().slice(0, 19)
+
+  // PayFast API signature: every request variable (headers, body, query) plus
+  // the passphrase, sorted alphabetically. The URL path is not signed.
+  // See developers.payfast.co.za/api.
+  const params: Record<string, string> = { 'merchant-id': merchantId, passphrase, timestamp, version }
+  const signature = createHash('md5')
+    .update(Object.keys(params).sort().map(k => `${k}=${encodeApiValue(params[k])}`).join('&'))
+    .digest('hex')
+
   return {
-    'merchant-id': process.env.PAYFAST_MERCHANT_ID!,
+    'merchant-id': merchantId,
     version,
     timestamp,
-    signature: sig,
+    signature,
     'Content-Type': 'application/json',
+  }
+}
+
+/** Confirm an ITN by posting it back to PayFast, which replies "VALID". */
+export async function verifyItnPostback(rawBody: string): Promise<boolean> {
+  const url = process.env.PAYFAST_SANDBOX === 'true'
+    ? 'https://sandbox.payfast.co.za/eng/query/validate'
+    : 'https://www.payfast.co.za/eng/query/validate'
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: rawBody,
+      cache: 'no-store',
+    })
+    if (!res.ok) return false
+    return (await res.text()).trim() === 'VALID'
+  } catch {
+    return false
   }
 }

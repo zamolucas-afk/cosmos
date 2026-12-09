@@ -1,12 +1,26 @@
 'use client'
 
-import { useState, useActionState } from 'react'
+import { Suspense, useState, useActionState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Eye, EyeOff } from 'lucide-react'
 import { resetPasswordAction } from '@/lib/actions/password'
 
 export default function ResetPasswordPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-background flex items-center justify-center px-4">
+          <p className="text-text-secondary text-sm">Loading...</p>
+        </div>
+      }
+    >
+      <ResetPasswordForm />
+    </Suspense>
+  )
+}
+
+function ResetPasswordForm() {
   const [state, action, pending] = useActionState(resetPasswordAction, undefined)
   const [showPassword, setShowPassword] = useState(false)
   const searchParams = useSearchParams()

@@ -26,8 +26,8 @@ function FallbackTextInput() {
       try {
         const { id } = await saveNote(text.trim(), 0)
         router.push(`/notes/${id}`)
-      } catch (e: any) {
-        setError(e.message)
+      } catch (e: unknown) {
+        setError(e instanceof Error ? e.message : 'Failed to save note.')
       }
     })
   }
@@ -50,9 +50,15 @@ function FallbackTextInput() {
   )
 }
 
+type SpeechRecognitionWindow = Window & {
+  SpeechRecognition?: new () => unknown
+  webkitSpeechRecognition?: new () => unknown
+}
+
 function hasSpeechRecognition() {
   if (typeof window === 'undefined') return false
-  return !!(window as any).SpeechRecognition || !!(window as any).webkitSpeechRecognition
+  const w = window as SpeechRecognitionWindow
+  return !!(w.SpeechRecognition || w.webkitSpeechRecognition)
 }
 
 export default function RecordingScreen() {
@@ -76,9 +82,9 @@ export default function RecordingScreen() {
       try {
         const { id } = await saveNote(raw, dur)
         router.push(`/notes/${id}`)
-      } catch (e: any) {
+      } catch (e: unknown) {
         reset()
-        const msg = e.message || ''
+        const msg = e instanceof Error ? e.message : ''
         // Never show raw SQL or technical details to the user
         const isSafe = msg && !msg.includes('select ') && !msg.includes('insert ') && !msg.includes('Failed query') && msg.length < 200
         setSaveError(isSafe ? msg : 'Failed to save note. Please try again.')

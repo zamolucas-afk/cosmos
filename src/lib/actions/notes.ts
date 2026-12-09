@@ -6,6 +6,7 @@ import { notes, users } from '@/lib/db/schema'
 import { eq, and, gte, count } from 'drizzle-orm'
 import { polishNote } from '@/lib/claude'
 import { withRetry } from '@/lib/utils'
+import { checkAndExpireTrial } from '@/lib/trial'
 import { redirect } from 'next/navigation'
 
 function startOfMonth(): Date {
@@ -29,11 +30,16 @@ export async function saveNote(rawTranscript: string, duration: number): Promise
   const session = await auth()
   if (!session?.user?.id) throw new Error('Unauthenticated')
 
-  // Authoritative limit check — read plan directly from DB (with retry for Neon cold starts)
-  let user: { plan: string; trialStartedAt: Date | null } | undefined
+  // Authoritative limit check - load the user row first (existence + trial
+  // info), then expire a stale trial before applying limits.
+  let user: { plan: string; trialStartedAt: Date | null; trialEndsAt: Date | null } | undefined
   try {
     const [result] = await withRetry(() =>
-      db.select({ plan: users.plan, trialStartedAt: users.trialStartedAt })
+      db.select({
+        plan: users.plan,
+        trialStartedAt: users.trialStartedAt,
+        trialEndsAt: users.trialEndsAt,
+      })
         .from(users)
         .where(eq(users.id, session.user.id))
         .limit(1)
@@ -45,11 +51,22 @@ export async function saveNote(rawTranscript: string, duration: number): Promise
   }
   if (!user) throw new Error('User not found')
 
-  if (user.plan === 'trial') {
+  let plan = user.plan as 'trial' | 'free' | 'pro'
+  if (plan === 'trial' && user.trialEndsAt && user.trialEndsAt <= new Date()) {
+    try {
+      // Expires the trial in the DB and returns the effective plan.
+      plan = await checkAndExpireTrial(session.user.id)
+    } catch (err) {
+      console.error('[saveNote] DB trial expiry failed:', err)
+      throw new Error('Could not verify your account. Please try again.')
+    }
+  }
+
+  if (plan === 'trial') {
     const trialStartedAt = user.trialStartedAt ?? new Date(0)
     const trialCount = await withRetry(() => getTrialNoteCount(session.user.id, trialStartedAt))
     if (trialCount >= 20) throw new Error('Trial note limit reached. Upgrade to Pro for unlimited notes.')
-  } else if (user.plan === 'free') {
+  } else if (plan === 'free') {
     const noteCount = await withRetry(() => getMonthlyNoteCount(session.user.id))
     if (noteCount >= 3) throw new Error('Monthly note limit reached. Upgrade to Pro for unlimited notes.')
   }

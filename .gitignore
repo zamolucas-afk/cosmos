@@ -39,3 +39,15 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local Netlify folder
+.netlify
+
+# Local agent, QA and tooling state
+.claude/
+.agent/
+.agents/
+.superpowers/
+.playwright-mcp/
+qa-*.png
+skills-lock.json

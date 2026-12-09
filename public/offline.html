@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Offline - Cosmos</title>
+    <meta name="theme-color" content="#050508" />
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #050508;
+        color: #f0f0ff;
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        text-align: center;
+      }
+      main {
+        max-width: 360px;
+      }
+      .orb {
+        width: 88px;
+        height: 88px;
+        margin: 0 auto 28px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 40% 40%, #c084fc, #7c3aed 55%, #4c1d95);
+        box-shadow: 0 0 40px #7c3aed66;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 1.5rem;
+        font-weight: 600;
+      }
+      p {
+        margin: 0 0 24px;
+        color: #9090b0;
+        line-height: 1.5;
+      }
+      button {
+        border: 0;
+        border-radius: 8px;
+        padding: 12px 24px;
+        background: #7c3aed;
+        color: #fff;
+        font-size: 0.95rem;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #a855f7;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="orb" aria-hidden="true"></div>
+      <h1>You are offline</h1>
+      <p>Cosmos needs a connection to load and save your notes. Reconnect and try again.</p>
+      <button type="button" onclick="window.location.reload()">Try again</button>
+    </main>
+  </body>
+</html>

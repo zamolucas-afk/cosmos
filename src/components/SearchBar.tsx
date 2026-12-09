@@ -2,25 +2,27 @@
 
 import { useState } from 'react'
 import { Search } from 'lucide-react'
-import type { Note } from '@/lib/db/schema'
+import type { NoteFeedItem } from '@/lib/db/schema'
 
 export default function SearchBar({
   notes,
   onFilter,
 }: {
-  notes: Note[]
-  onFilter: (filtered: Note[]) => void
+  notes: NoteFeedItem[]
+  onFilter: (filtered: NoteFeedItem[]) => void
 }) {
   const [query, setQuery] = useState('')
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const q = e.target.value.toLowerCase()
     setQuery(e.target.value)
+    // The feed no longer carries full transcripts; search title, summary and tags.
     onFilter(
       q
         ? notes.filter(n =>
             n.title.toLowerCase().includes(q) ||
-            n.polishedTranscript.toLowerCase().includes(q)
+            (n.summary ?? '').toLowerCase().includes(q) ||
+            (n.tags ?? []).some(t => t.toLowerCase().includes(q))
           )
         : notes
     )

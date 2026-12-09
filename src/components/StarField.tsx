@@ -12,6 +12,9 @@ function seededRandom(seed: number) {
 
 export default function StarField() {
   const [mounted, setMounted] = useState(false)
+  // Intentional mount flag: stars only render after hydration, and the flag
+  // does not depend on any external value, so there is no cascading update.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setMounted(true), [])
 
   const stars = useMemo(() => {
