@@ -4,6 +4,32 @@ import { useState, useRef, useCallback } from 'react'
 
 export type RecorderState = 'idle' | 'recording' | 'thinking'
 
+// Minimal Web Speech API shapes. The DOM lib types are inconsistent across
+// browsers, so the hook owns just the surface it uses.
+type SpeechResultAlternative = { transcript: string }
+type SpeechResult = { isFinal: boolean; 0: SpeechResultAlternative }
+type SpeechResultList = { length: number; [index: number]: SpeechResult }
+type SpeechResultEvent = { resultIndex: number; results: SpeechResultList }
+type SpeechErrorEvent = { error: string }
+
+type SpeechRecognitionLike = {
+  continuous: boolean
+  interimResults: boolean
+  lang: string
+  start: () => void
+  stop: () => void
+  onresult: ((event: SpeechResultEvent) => void) | null
+  onerror: ((event: SpeechErrorEvent) => void) | null
+  onend: (() => void) | null
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike
+
+type SpeechRecognitionWindow = Window & {
+  SpeechRecognition?: SpeechRecognitionConstructor
+  webkitSpeechRecognition?: SpeechRecognitionConstructor
+}
+
 export function useRecorder() {
   const [state, setState] = useState<RecorderState>('idle')
   const [transcript, setTranscript] = useState('')
@@ -11,8 +37,7 @@ export function useRecorder() {
   const [error, setError] = useState<string | null>(null)
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null)
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const recognitionRef = useRef<any>(null)
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const audioCtxRef = useRef<AudioContext | null>(null)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -22,7 +47,8 @@ export function useRecorder() {
   const restartingRef = useRef(false)
 
   const getSpeechRecognition = () => {
-    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+    const w = window as SpeechRecognitionWindow
+    const SR = w.SpeechRecognition || w.webkitSpeechRecognition
     return SR ? new SR() : null
   }
 
@@ -70,8 +96,7 @@ export function useRecorder() {
     }
 
     let finalText = ''
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    recognition.onresult = (e: any) => {
+    recognition.onresult = (e: SpeechResultEvent) => {
       let interim = ''
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const t = e.results[i][0].transcript
@@ -83,8 +108,7 @@ export function useRecorder() {
       transcriptRef.current = combined
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    recognition.onerror = (e: any) => {
+    recognition.onerror = (e: SpeechErrorEvent) => {
       console.warn('[useRecorder] recognition error:', e.error)
       if (e.error === 'network' || e.error === 'aborted') {
         // stop() triggers the native onend handler, which owns restarting —

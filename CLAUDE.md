@@ -15,7 +15,7 @@ Cosmos is a standalone AI-powered voice note taker app (PWA). Users record voice
 - **Drizzle ORM** — type-safe ORM + `drizzle-kit` for migrations
 - **Auth.js v5** (`next-auth@5.0.0-beta.25`) — JWT sessions, Credentials provider, `@auth/drizzle-adapter`
 - **`bcryptjs`** — password hashing (pure JS, edge-compatible — never use `bcrypt`)
-- **`@anthropic-ai/sdk`** — Claude claude-sonnet-4-6 for transcript polishing + title generation
+- **`@anthropic-ai/sdk`** — Claude claude-sonnet-5-5 for transcript polishing + title generation
 - **Web Speech API** — browser-native real-time transcription (no external ASR service)
 - **AudioContext / AnalyserNode** — waveform amplitude visualization
 - **Zod v4** — validation (use `.issues` not `.errors` on ZodError)
@@ -71,10 +71,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 `generateSignature` in `src/lib/payfast.ts` sorts params alphabetically, URL-encodes values (spaces as `+`), appends passphrase. MD5 of the resulting string.
 
 ### Claude API
-`polishNote` in `src/lib/claude.ts` uses `claude-sonnet-4-6`, truncates input to 25k chars, parses JSON response, falls back to `{ title: 'Voice Note', polished: rawTranscript }` on any error.
+`polishNote` in `src/lib/claude.ts` uses `claude-sonnet-5-5` with `output_config: { effort: 'low' }` and `max_tokens: 16000`, truncates input to 25k chars, parses JSON response, falls back to `{ title: 'Voice Note', polished: rawTranscript }` on any error.
 
 ### Web Speech API
-Browser-only — not available in Node.js or tests. All recorder logic lives in `src/hooks/useRecorder.ts` which should only be used inside `'use client'` components. The hook uses `SpeechRecognition` for transcription and `AudioContext`/`AnalyserNode` for waveform amplitude. SpeechRecognition types are typed as `any` in the hook since the Web Speech API TS types are inconsistent across environments.
+Browser-only — not available in Node.js or tests. All recorder logic lives in `src/hooks/useRecorder.ts` which should only be used inside `'use client'` components. The hook uses `SpeechRecognition` for transcription and `AudioContext`/`AnalyserNode` for waveform amplitude. The hook declares its own minimal `SpeechRecognitionLike` types because the Web Speech API TS types are inconsistent across environments.
 
 ### Navbar is an async Server Component
 Never import `Navbar` inside a `'use client'` component. Always render it in a parent server component (page.tsx) and pass children down if needed.
@@ -212,7 +212,7 @@ CLAUDE.md
 
 | Table | Purpose |
 |---|---|
-| `users` | id, name, email, password_hash, plan ('free'/'trial'/'pro'), trial_started_at, trial_ends_at, daily_ask_count, last_ask_date, digest_enabled (bool), last_digest_sent_at, created_at |
+| `users` | id, name, email, password_hash, plan ('free'/'trial'/'pro'), trial_started_at, trial_ends_at, daily_ask_count, last_ask_date, digest_enabled (bool), last_digest_sent_at, reset_token (sha256 hash), reset_token_expires_at, failed_login_attempts, locked_until, created_at |
 | `notes` | id, user_id, title, emoji, raw_transcript, polished_transcript, summary, action_items (jsonb), key_decisions (jsonb), tags (text[]), duration, is_favorite, viewed, share_token (unique), created_at, updated_at |
 | `collection_summaries` | tag, user_id (PK: user_id, tag), summary, generated_at — cached AI summaries for smart collections |
 | `subscriptions` | id, user_id, payfast_token, status, cancel_at_period_end, current_period_start/end, timestamps |
@@ -243,7 +243,7 @@ Indexes: `notes(user_id, created_at)`, `notes_fts_idx` (GIN on title+transcript)
 ```bash
 npm run dev          # Development server
 npm run build        # Production build
-npm test             # Run tests (25 tests, 7 files — all passing)
+npm test             # Run tests (82 tests, 12 files - all passing)
 npm run test:watch   # Watch mode
 npm run lint         # ESLint
 npm run db:push      # Push schema to Neon (requires DATABASE_URL in .env.local)
@@ -289,6 +289,7 @@ Get it from: Neon dashboard → your project → **Connect** button → copy the
 | `PAYFAST_SANDBOX` | `true` in dev, `false` in production |
 | `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` in dev, `https://cosmosainotetaker.netlify.app` in prod |
 | `RESEND_API_KEY` | Resend API key for weekly digest emails |
+| `EMAIL_FROM` | Verified Resend sender, for example `Cosmos <noreply@yourdomain.co.za>` |
 | `CRON_SECRET` | Bearer token to authenticate digest cron job |
 
 ---
@@ -296,7 +297,7 @@ Get it from: Neon dashboard → your project → **Connect** button → copy the
 ## Implementation Status — V1 ✅ / V2 ✅ / V3 ✅ — DEPLOYED
 
 ### V1 — Complete
-All 25 tasks implemented, 25 tests passing, production build verified.
+All 25 V1 tasks implemented and the production build verified. The suite has since grown to 82 tests.
 
 **What's built:**
 - Full auth flow (register, login, JWT sessions, route protection)
@@ -345,6 +346,14 @@ All 25 tasks implemented, 25 tests passing, production build verified.
 14. **`renameNote` server action** — `src/lib/actions/notes.ts`: Added action to rename notes with validation (1-200 chars) and retry.
 
 15. **Privacy Policy & Terms of Use** — `src/app/privacy/page.tsx` and `src/app/terms/page.tsx`: Full legal pages covering POPIA compliance, AI disclaimer, no audio storage, PayFast billing, data rights. Linked from Settings → About.
+
+### Bug Fixes (2026-03-22 QA Session)
+
+16. **Android Chrome mic conflict — no transcription** — `src/hooks/useRecorder.ts`: On Android Chrome, `getUserMedia()` grabs exclusive mic access, blocking `SpeechRecognition` from receiving audio. Waveform bars would animate but no text appeared. Fix: start `SpeechRecognition` FIRST (it manages its own mic), then set up `AudioContext` for waveform. On mobile, skip `getUserMedia` entirely to avoid the conflict. Waveform visualization is desktop-only; transcription works on both.
+
+17. **Note detail page crash on Neon cold start** — `src/app/notes/[id]/page.tsx`: DB query to fetch note had no retry. Fix: wrapped with `withRetry()`.
+
+18. **`actionItems` rendering crash: "Objects are not valid as React child"** — `src/components/InsightsView.tsx`: Claude returns `actionItems` as `[{text: "...", assignee: "..."}]` objects. The component now normalizes both `actionItems` and `keyDecisions` — extracts `.text` from objects, passes through strings.
 
 ### V2 — Upgrade ✅
 
@@ -401,3 +410,22 @@ All 25 tasks implemented, 25 tests passing, production build verified.
 - **V1 Spec:** `c:/dev/my-legacy-memories/docs/superpowers/specs/2026-03-17-cosmos-ai-note-taker-design.md`
 - **V1 Plan:** `c:/dev/my-legacy-memories/docs/superpowers/plans/2026-03-17-cosmos-ai-note-taker.md`
 - **V2 Spec:** `docs/superpowers/specs/2026-03-17-cosmos-v2-upgrade-design.md`
+
+## Task board rules
+
+This project tracks work in `.board/tasks.json`. Master Chief and every agent must follow these rules:
+
+1. Before starting work, find or create the task in `.board/tasks.json` and set `"status": "in-progress"`, `"start"` (if empty) and `"updated"` to today (YYYY-MM-DD).
+2. Every task has exactly one `agent`: Forge, Sentinel, Phantom, Ledger, Prism, Oracle, Aegis, Recruiter, Hermes or Unassigned.
+3. Allowed status values: backlog, planned, in-progress, review, done.
+4. When finished, set the status to `review` (or `done` after Phantom QA), set `"completed"` and `"updated"`, and append a one-line `"notes"` entry.
+5. If blocked, fill `"blockedBy"` with the reason and keep the status unchanged.
+6. Never delete tasks. Never edit tasks unrelated to the current request.
+7. Keep IDs stable. New IDs use the form `t` + a short timestamp.
+
+Task schema:
+```json
+{ "id": "t1", "title": "", "description": "", "agent": "Forge", "status": "backlog",
+  "priority": "high|medium|low", "created": "", "updated": "", "start": "", "due": "",
+  "completed": "", "blockedBy": "", "notes": "" }
+```

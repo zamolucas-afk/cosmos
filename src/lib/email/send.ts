@@ -16,8 +16,13 @@ export async function sendEmail(params: {
   subject: string
   html: string
 }): Promise<void> {
+  // Set EMAIL_FROM to an address on a verified Resend domain in production,
+  // e.g. "Cosmos <noreply@cosmosapp.co.za>". The resend.dev fallback only
+  // delivers to the Resend account owner, so password resets and digests to
+  // other users will fail until a domain is verified.
+  const from = process.env.EMAIL_FROM ?? 'Cosmos <onboarding@resend.dev>'
   await getResend().emails.send({
-    from: 'Cosmos <onboarding@resend.dev>',
+    from,
     to: params.to,
     subject: params.subject,
     html: params.html,

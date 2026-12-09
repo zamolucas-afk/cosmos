@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, integer, boolean } from 'drizzle-orm/pg-core'
+import { pgTable, uuid, text, timestamp, integer, boolean, index } from 'drizzle-orm/pg-core'
 
 export const users = pgTable('users', {
   id:             uuid('id').primaryKey().defaultRandom(),
@@ -15,7 +15,11 @@ export const users = pgTable('users', {
   lastDigestSentAt: timestamp('last_digest_sent_at', { withTimezone: true }),
   resetToken:     text('reset_token'),
   resetTokenExpiresAt: timestamp('reset_token_expires_at', { withTimezone: true }),
-})
+  failedLoginAttempts: integer('failed_login_attempts').default(0).notNull(),
+  lockedUntil:    timestamp('locked_until', { withTimezone: true }),
+}, (table) => ({
+  resetTokenIdx: index('users_reset_token_idx').on(table.resetToken),
+}))
 
 export type User = typeof users.$inferSelect
 export type NewUser = typeof users.$inferInsert

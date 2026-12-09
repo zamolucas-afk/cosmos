@@ -14,7 +14,7 @@ interface ExportableNote {
 export async function exportNoteAsDocx(note: ExportableNote): Promise<void> {
   const { Document, Packer, Paragraph, HeadingLevel, TextRun } = await import('docx')
 
-  const children: any[] = []
+  const children: InstanceType<typeof Paragraph>[] = []
 
   // Title
   children.push(new Paragraph({

@@ -24,6 +24,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const stored = localStorage.getItem(THEME_KEY) as Theme | null
     if (stored === 'cloud' || stored === 'deep-space') {
+      // Hydration-safe: the persisted theme can only be read after mount.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTheme(stored)
       document.documentElement.dataset.theme = stored
     }

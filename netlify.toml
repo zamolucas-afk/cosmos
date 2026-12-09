@@ -3,8 +3,10 @@
   publish = ".next"
 
 [build.environment]
-  NODE_VERSION = "20"
+  NODE_VERSION = "22"
   NPM_FLAGS = "--legacy-peer-deps"
+  # Turbopack's Google Fonts fetch needs the system CA store behind a TLS proxy.
+  NEXT_TURBOPACK_EXPERIMENTAL_USE_SYSTEM_TLS_CERTS = "1"
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"

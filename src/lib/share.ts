@@ -5,7 +5,6 @@ interface ShareableNote {
   title: string
   emoji: string
   summary: string | null
-  polishedTranscript: string
   actionItems: { text: string; assignee?: string }[] | null
   keyDecisions: string[] | null
 }

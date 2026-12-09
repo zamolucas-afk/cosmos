@@ -11,9 +11,11 @@ export async function initiateSubscription(): Promise<never> {
   const session = await auth()
   if (!session?.user?.id) redirect('/login')
 
-  const [user] = await db.select({ name: users.name, email: users.email })
+  const [user] = await db.select({ name: users.name, email: users.email, plan: users.plan })
     .from(users).where(eq(users.id, session.user.id)).limit(1)
   if (!user) redirect('/login')
+  // Don't let an existing Pro subscriber start a second subscription.
+  if (user.plan === 'pro') redirect('/account')
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL!
   const mPaymentId = `cosmos_${session.user.id}_${Date.now()}`
@@ -29,7 +31,7 @@ export async function initiateSubscription(): Promise<never> {
     email_address: user.email,
     m_payment_id: mPaymentId,
     amount: '149.00',
-    item_name: 'Cosmos Pro — Monthly',
+    item_name: 'Cosmos Pro - Monthly',
     subscription_type: '1',
     billing_date: today,
     recurring_amount: '149.00',
@@ -54,9 +56,10 @@ export async function cancelSubscription(): Promise<{ error?: string }> {
   if (!sub) return { error: 'No active subscription found' }
 
   const apiUrl = `${getPayFastApiUrl()}/subscriptions/${sub.payfastToken}/cancel`
-  const headers = buildApiHeaders(`/subscriptions/${sub.payfastToken}/cancel`)
+  const headers = buildApiHeaders()
 
-  const res = await fetch(apiUrl, { method: 'POST', headers })
+  // PayFast's API requires PUT for subscription cancellation.
+  const res = await fetch(apiUrl, { method: 'PUT', headers })
   if (!res.ok) return { error: 'Failed to cancel with PayFast. Please try again.' }
 
   await db.update(subscriptions)

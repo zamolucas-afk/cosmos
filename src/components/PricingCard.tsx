@@ -33,8 +33,11 @@ export default function PricingCard({
 
   let trialDaysLeft = 0
   if (isTrial && trialEndsAt) {
+    // Countdown display intentionally reads the clock; a one-day drift at
+    // midnight is acceptable and no state depends on this value.
     trialDaysLeft = Math.max(
       0,
+      // eslint-disable-next-line react-hooks/purity
       Math.ceil((new Date(trialEndsAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
     )
   }

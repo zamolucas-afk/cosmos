@@ -105,9 +105,11 @@ ${noteContext}
 Answer the user's question using information from this note. Be concise and helpful. If the note doesn't contain relevant information, say so honestly.`
 
   const stream = client.messages.stream({
-    model: 'claude-sonnet-4-6',
-    max_tokens: 2048,
-    system: systemPrompt,
+    model: 'claude-sonnet-5-5',
+    max_tokens: 4096,
+    output_config: { effort: 'medium' },
+    // The note context is identical across questions, so cache the prefix.
+    system: [{ type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: question }],
   })
 
@@ -127,10 +129,12 @@ Answer the user's question using information from this note. Be concise and help
         controller.enqueue(encoder.encode('data: [DONE]\n\n'))
       } catch (err) {
         let msg = 'Something went wrong. Please try again.'
-        if (err instanceof Anthropic.APIError) {
-          if (err.status === 429) msg = 'AI is busy right now. Please try again in a moment.'
-          else if (err.status === 401 || err.status === 403) msg = 'AI service configuration error. Please contact support.'
-          else if (err.status === 500 || err.status === 529) msg = 'AI service is temporarily unavailable. Please try again shortly.'
+        // Avoid `instanceof Anthropic.APIError` (undefined in some runtimes/mocks).
+        const status = (err as { status?: number } | null)?.status
+        if (typeof status === 'number') {
+          if (status === 429) msg = 'AI is busy right now. Please try again in a moment.'
+          else if (status === 401 || status === 403) msg = 'AI service configuration error. Please contact support.'
+          else if (status === 500 || status === 529) msg = 'AI service is temporarily unavailable. Please try again shortly.'
         }
         controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: msg })}\n\n`))
       } finally {

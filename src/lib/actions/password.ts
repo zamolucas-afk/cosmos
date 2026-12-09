@@ -8,8 +8,12 @@ import { users } from '@/lib/db/schema'
 import { eq, and, gt } from 'drizzle-orm'
 import { withRetry } from '@/lib/utils'
 import { sendEmail } from '@/lib/email/send'
+import { hashResetToken } from '@/lib/reset-token'
 
 type ActionState = { error?: string; success?: string } | undefined
+
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000 // 1 hour
+const RESET_EMAIL_COOLDOWN_MS = 10 * 60 * 1000 // 10 minutes
 
 const forgotSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
@@ -28,17 +32,31 @@ export async function forgotPasswordAction(_prevState: ActionState, formData: Fo
 
   try {
     const [user] = await withRetry(() =>
-      db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1)
+      db.select({ id: users.id, resetTokenExpiresAt: users.resetTokenExpiresAt })
+        .from(users).where(eq(users.email, email)).limit(1)
     )
 
     // Always show success to prevent email enumeration
     if (!user) return { success: 'If an account with that email exists, we sent a password reset link.' }
 
+    // Per-email throttle. Each send pushes the expiry to now + TTL, so a
+    // remaining TTL above (TTL - cooldown) means a link was sent recently.
+    // This stops an attacker from email-bombing a known address.
+    const now = Date.now()
+    if (
+      user.resetTokenExpiresAt &&
+      user.resetTokenExpiresAt.getTime() - now > RESET_TOKEN_TTL_MS - RESET_EMAIL_COOLDOWN_MS
+    ) {
+      return { success: 'If an account with that email exists, we sent a password reset link.' }
+    }
+
     const token = crypto.randomBytes(32).toString('hex')
-    const expiresAt = new Date(Date.now() + 60 * 60 * 1000) // 1 hour
+    const expiresAt = new Date(now + RESET_TOKEN_TTL_MS)
+    // Store only a hash; the raw token goes to the user by email.
+    const tokenHash = hashResetToken(token)
 
     await withRetry(() =>
-      db.update(users).set({ resetToken: token, resetTokenExpiresAt: expiresAt }).where(eq(users.id, user.id))
+      db.update(users).set({ resetToken: tokenHash, resetTokenExpiresAt: expiresAt }).where(eq(users.id, user.id))
     )
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
@@ -59,7 +77,7 @@ export async function forgotPasswordAction(_prevState: ActionState, formData: Fo
       `,
     })
   } catch {
-    // Silently fail — don't reveal whether email exists
+    // Silently fail - don't reveal whether the email exists
   }
 
   return { success: 'If an account with that email exists, we sent a password reset link.' }
@@ -75,10 +93,11 @@ export async function resetPasswordAction(_prevState: ActionState, formData: For
   const { token, password } = result.data
 
   try {
+    const tokenHash = hashResetToken(token)
     const [user] = await withRetry(() =>
       db.select({ id: users.id })
         .from(users)
-        .where(and(eq(users.resetToken, token), gt(users.resetTokenExpiresAt, new Date())))
+        .where(and(eq(users.resetToken, tokenHash), gt(users.resetTokenExpiresAt, new Date())))
         .limit(1)
     )
 

@@ -82,9 +82,9 @@ export async function POST(
     .join('\n\n')
 
   const response = await client.messages.create({
-    model: 'claude-sonnet-4-6',
-    max_tokens: 512,
-    temperature: 0,
+    model: 'claude-sonnet-5-5',
+    max_tokens: 1024,
+    output_config: { effort: 'low' },
     messages: [{
       role: 'user',
       content: `Summarize the common themes across these notes about "${tag}":\n\n${noteSummaries}`,

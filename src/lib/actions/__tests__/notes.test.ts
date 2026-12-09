@@ -151,7 +151,7 @@ describe('saveNote', () => {
 
   it('throws when unauthenticated', async () => {
     const { auth } = await import('@/lib/auth/auth')
-    vi.mocked(auth).mockResolvedValueOnce(null as any)
+    vi.mocked(auth).mockResolvedValueOnce(null as never)
     await expect(saveNote('Hello', 10)).rejects.toThrow('Unauthenticated')
   })
 
@@ -186,7 +186,7 @@ describe('toggleFavorite', () => {
 
   it('throws when unauthenticated', async () => {
     const { auth } = await import('@/lib/auth/auth')
-    vi.mocked(auth).mockResolvedValueOnce(null as any)
+    vi.mocked(auth).mockResolvedValueOnce(null as never)
     await expect(toggleFavorite('note-1')).rejects.toThrow('Unauthenticated')
   })
 })
@@ -203,7 +203,7 @@ describe('markViewed', () => {
 
   it('throws when unauthenticated', async () => {
     const { auth } = await import('@/lib/auth/auth')
-    vi.mocked(auth).mockResolvedValueOnce(null as any)
+    vi.mocked(auth).mockResolvedValueOnce(null as never)
     await expect(markViewed('note-1')).rejects.toThrow('Unauthenticated')
   })
 })

@@ -8,11 +8,11 @@ import CollectionCard from './CollectionCard'
 import SearchBar from './SearchBar'
 import NoteTabs, { type NoteTab } from './NoteTabs'
 // NOTE: Do NOT import Navbar here — it is an async Server Component and cannot be imported in a 'use client' module
-import type { Note } from '@/lib/db/schema'
+import type { NoteFeedItem } from '@/lib/db/schema'
 
 const MEETING_KEYWORDS = ['meeting', 'meetings', 'standup', 'sync', '1-on-1', 'one-on-one', 'catch-up', 'review', 'retro', 'retrospective', 'kickoff', 'check-in']
 
-function filterByTab(notes: Note[], tab: NoteTab): Note[] {
+function filterByTab(notes: NoteFeedItem[], tab: NoteTab): NoteFeedItem[] {
   switch (tab) {
     case 'All':
       return notes
@@ -27,7 +27,7 @@ function filterByTab(notes: Note[], tab: NoteTab): Note[] {
 
 type Collection = { tag: string; noteCount: number }
 
-export default function NotesFeed({ notes, collections = [] }: { notes: Note[]; collections?: Collection[] }) {
+export default function NotesFeed({ notes, collections = [] }: { notes: NoteFeedItem[]; collections?: Collection[] }) {
   const [activeTab, setActiveTab] = useState<NoteTab>('All')
   const [searchFiltered, setSearchFiltered] = useState(notes)
 

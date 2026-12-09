@@ -45,9 +45,12 @@ export async function polishNote(rawTranscript: string): Promise<PolishResult> {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const response = await getClient().messages.create({
-        model: 'claude-sonnet-4-6',
-        max_tokens: 8192,
-        temperature: 0,
+        // Newer generation, cheaper per token than Sonnet 4.6, and no sampling
+        // params (newer API versions reject temperature/top_p/top_k).
+        model: 'claude-sonnet-5-5',
+        max_tokens: 16000,
+        // JSON extraction does not need deep reasoning; keep cost down.
+        output_config: { effort: 'low' },
         system: SYSTEM_PROMPT,
         messages: [{ role: 'user', content: truncated }],
       })
@@ -73,8 +76,11 @@ export async function polishNote(rawTranscript: string): Promise<PolishResult> {
         tags: Array.isArray(parsed.tags) ? parsed.tags : [],
       }
     } catch (err) {
+      // Avoid `instanceof Anthropic.APIError`: APIError can be undefined in
+      // some runtimes and test mocks, which makes the catch itself throw.
+      const status = (err as { status?: number } | null)?.status
       const isRetryable =
-        err instanceof Anthropic.APIError && (err.status === 500 || err.status === 529 || err.status === 502 || err.status === 503)
+        status === 500 || status === 529 || status === 502 || status === 503
       console.error(`[polishNote] Attempt ${attempt + 1} failed:`, err instanceof Error ? err.message : err)
       if (!isRetryable || attempt === 2) {
         return { ...FALLBACK, polished: rawTranscript }

@@ -3,7 +3,8 @@ import { auth } from '@/lib/auth/auth'
 import { redirect } from 'next/navigation'
 import { db } from '@/lib/db'
 import { notes } from '@/lib/db/schema'
-import { eq, desc } from 'drizzle-orm'
+import type { NoteFeedItem } from '@/lib/db/schema'
+import { eq, desc, sql } from 'drizzle-orm'
 import { withRetry } from '@/lib/utils'
 import Navbar from '@/components/Navbar'
 import NotesFeed from '@/components/NotesFeed'
@@ -12,8 +13,25 @@ export default async function HomePage() {
   const session = await auth()
   if (!session?.user) redirect('/login')
 
-  const userNotes = await withRetry(() =>
-    db.select().from(notes)
+  // Select only what the feed renders. Full transcripts stay on the detail page,
+  // so moving raw/polished text over the wire was pure waste.
+  const userNotes: NoteFeedItem[] = await withRetry(() =>
+    db.select({
+      id: notes.id,
+      title: notes.title,
+      emoji: notes.emoji,
+      summary: notes.summary,
+      duration: notes.duration,
+      tags: notes.tags,
+      isFavorite: notes.isFavorite,
+      viewed: notes.viewed,
+      createdAt: notes.createdAt,
+      updatedAt: notes.updatedAt,
+      actionItems: notes.actionItems,
+      keyDecisions: notes.keyDecisions,
+      excerpt: sql<string | null>`coalesce(${notes.summary}, left(${notes.polishedTranscript}, 160))`.as('excerpt'),
+    })
+      .from(notes)
       .where(eq(notes.userId, session.user.id))
       .orderBy(desc(notes.createdAt))
   )
