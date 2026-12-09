@@ -61,6 +61,7 @@ export function useRecorder() {
   const transcriptRef = useRef<string>('')
   const stateRef = useRef<RecorderState>('idle')
   const restartingRef = useRef(false)
+  const stoppingRef = useRef(false)
 
   const cleanupAudio = useCallback(() => {
     processedTrackRef.current?.stop()
@@ -130,6 +131,7 @@ export function useRecorder() {
     setTranscript('')
     transcriptRef.current = ''
     setDuration(0)
+    stoppingRef.current = false
     cleanupAudio()
 
     const recognition = getSpeechRecognition()
@@ -195,17 +197,45 @@ export function useRecorder() {
 
     recognition.onerror = (e: SpeechErrorEvent) => {
       console.warn('[useRecorder] recognition error:', e.error)
+
+      // The user stopped the note. Closing the processed track can make the
+      // recogniser emit a final not-allowed or audio-capture while it tears
+      // down; that is not a permission failure and must not raise the UI error.
+      if (stoppingRef.current) return
+
       if (e.error === 'network' || e.error === 'aborted') {
         // stop() triggers the native onend handler, which owns restarting -
         // avoid also restarting here or the two calls race and one throws.
         try { recognition.stop() } catch { /* already stopped */ }
         return
       }
+
+      // Some Android Chrome builds accept start(track), then reject the track
+      // a few seconds later with not-allowed, audio-capture or
+      // service-not-allowed. That is a track problem, not a user permission
+      // problem, so drop the boosted track and retry with the default mic.
+      const trackRejected =
+        e.error === 'not-allowed' ||
+        e.error === 'audio-capture' ||
+        e.error === 'service-not-allowed' ||
+        e.error === 'service-not-available'
+      if (trackRejected && processedTrackRef.current) {
+        console.warn('[useRecorder] processed track rejected, retrying with the default mic')
+        try { recognition.stop() } catch { /* already stopped */ }
+        cleanupAudio()
+        restartRecognition()
+        return
+      }
+
       if (e.error === 'not-allowed') {
         setError('Microphone permission denied. Please allow microphone access in your browser settings.')
         return
       }
-      if (e.error === 'service-not-available') {
+      if (e.error === 'audio-capture') {
+        setError('No microphone was found. Check that your device has a working microphone.')
+        return
+      }
+      if (e.error === 'service-not-allowed' || e.error === 'service-not-available') {
         setError('Speech recognition service unavailable. Check your internet connection.')
         return
       }
@@ -277,6 +307,7 @@ export function useRecorder() {
 
     // Mark thinking before stop() so onend does not restart recognition.
     stateRef.current = 'thinking'
+    stoppingRef.current = true
     restartingRef.current = false
     recognitionRef.current?.stop()
     cleanupAudio()
@@ -288,6 +319,7 @@ export function useRecorder() {
   const reset = useCallback(() => {
     if (intervalRef.current) clearInterval(intervalRef.current)
     cleanupAudio()
+    stoppingRef.current = false
     stateRef.current = 'idle'
     setState('idle')
     setTranscript('')
