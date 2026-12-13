@@ -39,12 +39,12 @@
                       "status":  "review",
                       "priority":  "high",
                       "created":  "2026-12-09",
-                      "updated":  "2026-12-09",
+                      "updated":  "2026-12-13",
                       "start":  "2026-12-09",
                       "due":  "",
                       "completed":  "2026-12-09",
                       "blockedBy":  "",
-                      "notes":  "DB columns/index applied via Neon MCP; 49 tests pass; PayFast cancel path still needs sandbox verification."
+                      "notes":  "Re-verified 2026-12-13: hashed reset tokens plus users_reset_token_idx confirmed in Neon; login lockout and forgot-password cooldown present; ITN postback, signed API headers, PUT cancel and duplicate-Pro guard present; security headers and non-retryable withRetry policy present; tsc, lint and 94 tests pass. PayFast sandbox cancel test still pending."
                   },
                   {
                       "id":  "t2026120904",
