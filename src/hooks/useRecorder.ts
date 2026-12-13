@@ -59,6 +59,7 @@ export function useRecorder() {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const startTimeRef = useRef<number>(0)
   const transcriptRef = useRef<string>('')
+  const hasSpeechRef = useRef(false)
   const stateRef = useRef<RecorderState>('idle')
   const restartingRef = useRef(false)
   const stoppingRef = useRef(false)
@@ -130,8 +131,11 @@ export function useRecorder() {
     setError(null)
     setTranscript('')
     transcriptRef.current = ''
+    hasSpeechRef.current = false
     setDuration(0)
     stoppingRef.current = false
+    recognitionRef.current?.stop()
+    recognitionRef.current = null
     cleanupAudio()
 
     const recognition = getSpeechRecognition()
@@ -184,6 +188,7 @@ export function useRecorder() {
 
     let finalText = ''
     recognition.onresult = (e: SpeechResultEvent) => {
+      if (recognitionRef.current !== recognition) return
       let interim = ''
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const t = e.results[i][0].transcript
@@ -193,9 +198,11 @@ export function useRecorder() {
       const combined = finalText + interim
       setTranscript(combined)
       transcriptRef.current = combined
+      if (combined.trim()) hasSpeechRef.current = true
     }
 
     recognition.onerror = (e: SpeechErrorEvent) => {
+      if (recognitionRef.current !== recognition) return
       console.warn('[useRecorder] recognition error:', e.error)
 
       // The user stopped the note. Closing the processed track can make the
@@ -209,6 +216,10 @@ export function useRecorder() {
         try { recognition.stop() } catch { /* already stopped */ }
         return
       }
+
+      const capturedSpeech = hasSpeechRef.current || transcriptRef.current.trim().length > 0
+      const recordingInProgress = stateRef.current === 'recording'
+      const justStarted = Date.now() - startTimeRef.current < 3000
 
       // Some Android Chrome builds accept start(track), then reject the track
       // a few seconds later with not-allowed, audio-capture or
@@ -227,13 +238,16 @@ export function useRecorder() {
         return
       }
 
+      // A recogniser can emit a late error on a long note even though the
+      // transcript is intact. Never replace a usable note with a red
+      // permission banner; onend/restartRecognition own recovery. Keep the
+      // permission message only for a failure in the first few seconds.
+      if (capturedSpeech || (recordingInProgress && !justStarted)) {
+        console.warn('[useRecorder] ignoring recogniser error during an active note:', e.error)
+        return
+      }
+
       if (e.error === 'not-allowed' || e.error === 'audio-capture') {
-        // If speech has already been captured, the note is usable. A late
-        // microphone error is teardown noise and must not raise the banner.
-        if (transcriptRef.current.trim()) {
-          console.warn('[useRecorder] ignoring microphone error after speech was captured:', e.error)
-          return
-        }
         setError(
           e.error === 'not-allowed'
             ? 'Microphone permission denied. Please allow microphone access in your browser settings.'
@@ -249,6 +263,7 @@ export function useRecorder() {
     }
 
     recognition.onend = () => {
+      if (recognitionRef.current !== recognition) return
       if (stateRef.current === 'recording') restartRecognition()
     }
 
@@ -312,11 +327,14 @@ export function useRecorder() {
     const finalDuration = Math.floor((Date.now() - startTimeRef.current) / 1000)
 
     // Mark thinking before stop() so onend does not restart recognition.
+    const recognition = recognitionRef.current
     stateRef.current = 'thinking'
     stoppingRef.current = true
     restartingRef.current = false
-    recognitionRef.current?.stop()
+    recognitionRef.current = null
+    recognition?.stop()
     cleanupAudio()
+    if (hasSpeechRef.current) setError(null)
     setState('thinking')
 
     return { transcript: finalTranscript, duration: finalDuration }
@@ -330,6 +348,7 @@ export function useRecorder() {
     setState('idle')
     setTranscript('')
     transcriptRef.current = ''
+    hasSpeechRef.current = false
     setDuration(0)
     setError(null)
   }, [cleanupAudio])
