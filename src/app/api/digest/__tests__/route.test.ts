@@ -55,6 +55,14 @@ describe('POST /api/digest', () => {
     expect(res.status).toBe(401)
   })
 
+  it('returns 503 when CRON_SECRET is not configured', async () => {
+    delete process.env.CRON_SECRET
+    const res = await POST(request({ authorization: 'Bearer undefined' }))
+    expect(res.status).toBe(503)
+    await expect(res.json()).resolves.toEqual({ error: 'Digest is not configured' })
+    expect(mockDb.select).not.toHaveBeenCalled()
+  })
+
   it('returns zero counts when no users have the digest enabled', async () => {
     whereResult = []
     const res = await POST(request({ authorization: 'Bearer test-secret' }))
