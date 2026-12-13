@@ -11,11 +11,13 @@ const SYSTEM_PROMPT = `You are an AI assistant that processes voice note transcr
 Given a raw transcript, return a JSON object with these fields:
 - title: concise, descriptive title (3-6 words, no quotes or punctuation at the end)
 - emoji: single emoji that best represents the topic
-- polished: cleaned-up transcript with proper grammar, punctuation, and paragraph breaks
-- summary: 2-3 sentence overview of the key points
+- polished: cleaned-up transcript with proper grammar, punctuation, and paragraph breaks when the topic changes
+- summary: 2-3 sentence overview of the key points, written in the second person ("You...")
 - actionItems: array of { text, assignee? } for any action items mentioned (empty array if none)
 - keyDecisions: array of strings for decisions made (empty array if none)
 - tags: array of 2-5 lowercase topic tags (e.g., "pricing", "hiring", "s4hana")
+
+Preserve every substantive detail from the transcript. Remove only filler words, false starts and repeated words. If a word is unclear, keep the closest plausible reading instead of dropping it.
 
 Return ONLY valid JSON. No markdown, no code blocks, no explanation.`
 

@@ -6,10 +6,23 @@ import { generateWeeklyDigest } from '@/lib/email/digest-ai'
 import { buildDigestHtml } from '@/lib/email/digest-template'
 import { sendDigestEmail } from '@/lib/email/send'
 import { format, subDays } from 'date-fns'
+import { createHash, timingSafeEqual } from 'node:crypto'
+
+function secretsMatch(provided: string, expected: string): boolean {
+  const providedHash = createHash('sha256').update(provided).digest()
+  const expectedHash = createHash('sha256').update(expected).digest()
+  return timingSafeEqual(providedHash, expectedHash)
+}
 
 export async function POST(request: Request) {
+  const cronSecret = process.env.CRON_SECRET
+  if (!cronSecret) {
+    console.error('[digest] CRON_SECRET is not set; refusing to run')
+    return Response.json({ error: 'Digest is not configured' }, { status: 503 })
+  }
+
   const authHeader = request.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!authHeader || !secretsMatch(authHeader, `Bearer ${cronSecret}`)) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

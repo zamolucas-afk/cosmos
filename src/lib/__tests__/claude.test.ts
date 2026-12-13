@@ -54,4 +54,14 @@ describe('polishNote', () => {
     const calledText = mockCreate.mock.calls[0][0].messages[0].content as string
     expect(calledText.length).toBeLessThan(26000)
   })
+
+  it('asks the model to preserve unclear words and summarise in second person', async () => {
+    mockCreate.mockResolvedValue({
+      content: [{ type: 'text', text: JSON.stringify(FULL_INSIGHTS) }],
+    })
+    await polishNote('a short note')
+    const system = mockCreate.mock.calls[0][0].system as string
+    expect(system).toContain('Preserve every substantive detail')
+    expect(system).toContain('second person')
+  })
 })
