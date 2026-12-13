@@ -126,15 +126,15 @@
                       "title":  "Boost microphone input for speech recognition",
                       "description":  "Request the mic with autoGainControl, noiseSuppression and echoCancellation, boost it through a GainNode and DynamicsCompressor, and pass the processed track to SpeechRecognition.start(track) where supported. Keep the plain start() fallback for Safari and Firefox. Acceptance: phone testing shows easier recognition at normal speaking volume; long notes keep the boosted track across restarts.",
                       "agent":  "Forge",
-                      "status":  "review",
+                      "status":  "done",
                       "priority":  "high",
                       "created":  "2026-12-09",
                       "updated":  "2026-12-13",
                       "start":  "2026-12-09",
                       "due":  "",
-                      "completed":  "2026-12-09",
-                      "blockedBy":  "Awaiting on-device microphone verification on PR #3 preview",
-                      "notes":  "Uses start(track) on Chromium and Edge, falls back to the default mic elsewhere; needs on-device verification."
+                      "completed":  "2026-12-13",
+                      "blockedBy":  "",
+                      "notes":  "Uses start(track) on Chromium and Edge, falls back to the default mic elsewhere; needs on-device verification. On-device 2026-12-13: 96-second note at normal volume on the PR #3 preview (commit edf3e5d) saved with a full transcript, confirming the boosted track survives a long recording."
                   },
                   {
                       "id":  "t2026120910",
@@ -156,15 +156,15 @@
                       "title":  "Resolve the microphone permission pop-up before release",
                       "description":  "The mic permission banner still appeared during a successful test note. Suppress not-allowed and audio-capture errors once speech has been captured, and verify on a phone that the banner no longer appears at start, mid-recording or stop. Acceptance: a full note records and saves with no permission banner; the suite stays green.",
                       "agent":  "Forge",
-                      "status":  "review",
+                      "status":  "done",
                       "priority":  "high",
                       "created":  "2026-12-09",
                       "updated":  "2026-12-13",
                       "start":  "2026-12-09",
                       "due":  "",
-                      "completed":  "2026-12-09",
-                      "blockedBy":  "Awaiting on-device confirmation that the banner no longer appears on PR #3 preview",
-                      "notes":  "Transcript guard added; tsc, lint, 94 tests and build pass. Needs on-device verification on the latest preview before release."
+                      "completed":  "2026-12-13",
+                      "blockedBy":  "",
+                      "notes":  "Transcript guard added; tsc, lint, 94 tests and build pass. On-device 2026-12-13: 96-second note on the PR #3 preview (commit edf3e5d) recorded and saved with no permission banner; note 7157cee4-a6ed-4f9a-a9f0-402d2d0f46a3. Phantom QA and device verification complete."
                   }
               ],
     "name":  "cosmos",
